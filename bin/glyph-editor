@@ -1,0 +1,17 @@
+#!/bin/sh
+# Used only as GIT_EDITOR. Its exit status tells Git whether editing was accepted.
+set -eu
+dir=${GLYPH_EDITOR_DIR:?}
+if [ "$#" -ne 1 ]; then exit 1; fi
+case "$1" in
+  /*) file=$1 ;;
+  *) file=$PWD/$1 ;;
+esac
+umask 077
+printf '%s' "$file" > "$dir/ready.tmp"
+mv "$dir/ready.tmp" "$dir/ready"
+while [ ! -f "$dir/decision" ]; do
+  kill -0 "$GLYPH_EDITOR_PID" 2>/dev/null || exit 1
+  sleep 0.1
+done
+[ "$(cat "$dir/decision")" = commit ]
