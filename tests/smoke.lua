@@ -33,17 +33,17 @@ local function main()
   local function amend_message(text)
     api.nvim_buf_set_lines(0, 0, 1, false, { text })
   end
-  local function one_split()
+  local function split_count()
     return #vim.tbl_filter(function(win)
       return api.nvim_win_get_config(win).relative == ""
-    end, api.nvim_tabpage_list_wins(0)) == 1
+    end, api.nvim_tabpage_list_wins(0))
   end
   require("glyph").setup({ mappings = { edit_commit = "<F5>" } })
   local function open_commit()
     type_keys("<F5>")
     ready()
     wait_for(function() return vim.bo.filetype == "gitcommit" end, "No Git editor")
-    assert(one_split())
+    assert(split_count() == 1)
   end
 
   git("init", "-b", "TEST-123_glyph")
@@ -92,13 +92,19 @@ local function main()
   assert(vim.fn.maparg("?", "n", false, true).buffer ~= 1)
   jump("tracked.txt")
   local initial_cursor, initial_lines = api.nvim_win_get_cursor(win), api.nvim_buf_get_lines(status, 0, -1, false)
+  local existing_help
+  for _, other in ipairs(api.nvim_tabpage_list_wins(0)) do
+    if vim.bo[api.nvim_win_get_buf(other)].filetype == "glyph-help" then existing_help = other end
+  end
+  assert(existing_help and api.nvim_get_current_win() == win, "Help did not open without taking focus")
   type_keys("g?")
   local help_win = api.nvim_get_current_win()
+  assert(existing_help == help_win)
   local config = api.nvim_win_get_config(help_win)
-  assert(config.relative == "win" and config.win == win and config.anchor == "SW")
+  assert(config.relative == "" and api.nvim_win_get_position(help_win)[1] > api.nvim_win_get_position(win)[1])
   assert(vim.bo.filetype == "glyph-help" and has("Toggle inline diff") and has("Push"))
   type_keys("g?")
-  assert(not api.nvim_win_is_valid(help_win) and api.nvim_get_current_win() == win)
+  assert(api.nvim_win_is_valid(help_win) and api.nvim_get_current_win() == win)
   assert(vim.deep_equal(initial_cursor, api.nvim_win_get_cursor(win)))
   assert(vim.deep_equal(initial_lines, api.nvim_buf_get_lines(status, 0, -1, false)))
   jump("- new.txt")
@@ -228,8 +234,10 @@ local function main()
   wait_for(function() return api.nvim_get_current_buf() == status end, "Commit did not return to Status")
   assert(git("log", "-1", "--format=%s") == "テスト commit")
   wait_for(function() return has("Recent commits") and has("テスト commit") end, "Recent commits not refreshed")
-  assert(api.nvim_get_current_win() == win and one_split())
+  assert(api.nvim_get_current_win() == win and split_count() == 2)
 
+  type_keys("l")
+  assert(vim.bo.filetype == "glyph-help" and has("Current branch log") and has("Choose log scope"))
   type_keys("l")
   ready()
   assert(not has("Enter Commit details"))

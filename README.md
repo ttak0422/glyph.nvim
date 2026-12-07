@@ -1,30 +1,15 @@
 # glyph.nvim
 
-A Git client for Neovim.
+A Git client for Neovim with a Magit-inspired keymap.
 
 ## Installation
 
-Requires Neovim 0.12 and Git on PATH. The Nix package includes the Go backend
-and declares [Goda.vim](https://github.com/Shougo/goda.vim) as a dependency.
+Requires Neovim 0.12 or later and Git on `PATH`.
 
-Without Nix, add Glyph and Goda.vim 0.12 to your runtimepath, run
-`go install ./cmd/glyph` from this checkout, and put the resulting binary on PATH.
+- **Nix:** Add the flake's `packages.<system>.glyph` to your Neovim plugins. It includes the Go backend and its [Goda.vim](https://github.com/Shougo/goda.vim) dependency.
+- **Without Nix:** Add Glyph and Goda.vim 0.12 to your runtimepath. With Go 1.26 or later, run `go install ./cmd/glyph` from this checkout and make sure the resulting `glyph` binary is on `PATH`.
 
 ## Setup
-
-```lua
-require("glyph").setup({
-  mappings = {
-    help = "g?", -- Open the current view's keymaps (the default).
-    refresh = "gr",
-    close = "Q",
-  },
-})
-```
-
-`setup()` is optional. Call `require("glyph").open()` from a Git worktree.
-
-### Custom mappings
 
 Glyph does not install a global shortcut. To add one:
 
@@ -34,9 +19,24 @@ vim.keymap.set("n", "<leader>G", function()
 end, { desc = "Open Glyph" })
 ```
 
-Unspecified actions keep their default keys. Use `false` to disable a binding,
-for example `mappings = { stash = false }`. Set `default_mappings = false`
-to bind only the actions listed in `mappings`.
+The current view's keymap stays visible in the bottom panel. `g?` focuses
+it and `Esc` returns to the main view.
+
+### Custom mappings
+
+`setup()` is optional. Override only the keys you want to change:
+
+```lua
+require("glyph").setup({
+  mappings = {
+    refresh = "gr",
+    close = "Q",
+    stash = false,
+  },
+})
+```
+
+Use `false` to disable a binding or `default_mappings = false` to bind only
+the actions listed in `mappings`. Changes apply to newly opened Glyph views.
 
 See the [action definitions and default keys](lua/glyph/keymaps.lua).
-Changes to `setup()` apply when a new Glyph view opens.

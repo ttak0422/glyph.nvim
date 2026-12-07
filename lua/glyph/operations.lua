@@ -136,7 +136,6 @@ function M.pull(root, visible)
   target.label = label(target.remote, target.ref)
   local signature = remote_signature(root, target.remote, false)
   if not visible() then return end
-  if not choose("Pull (fast-forward only)", { target }) then return end
   if not require_current(root, original, visible) then return end
   local current = upstream(root, original.name)
   if not current or current.remote ~= target.remote or current.ref ~= target.ref
@@ -191,11 +190,6 @@ function M.push(root, visible)
     return { "push", "--no-follow-tags", "--recurse-submodules=no", "--", target.remote,
       original.id .. ":" .. target.ref }, "Pushed to " .. label(target.remote, target.ref)
   end
-end
-
-function M.commit_mode()
-  local selected = choose("Commit", { { label = "Commit staged changes" }, { label = "Amend last commit", amend = true } })
-  return selected
 end
 
 return M

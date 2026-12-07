@@ -48,7 +48,7 @@ local function main()
   local status_marks = api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })
   for _, mark in ipairs(status_marks) do assert(not (mark[4].hl_group or ""):match("^GlyphGraph")) end
 
-  keys("l")
+  keys("ll")
   local merge = assert(find("Merge branches"))
   local merge_text = lines()[merge]
   assert(merge_text:find("日本語の著者", 1, true) and merge_text:sub(-2) == "5h" and not merge_text:find("Glyph Fixture"))
@@ -163,11 +163,11 @@ local function main()
     error("Missing scope: " .. chosen)
   end
   chosen = "branch · side"
-  keys("L")
+  keys("lo")
   assert(find("Log · branch · side") and find(git("rev-parse", "--short", side)))
   assert(not find("Merge branches") and not find(git("rev-parse", "--short", main_tip)))
   chosen = "File: main.txt"
-  keys("L")
+  keys("lo")
   assert(find("Log · file · main.txt") and find(git("rev-parse", "--short", main_tip)))
   assert(not find(git("rev-parse", "--short", side)))
   keys("q")

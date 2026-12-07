@@ -69,7 +69,7 @@ local function main()
     steps = { { prompt = ("Stash (%d saved)"):format(count), choice = item } }
     if verb then steps[#steps + 1] = { prompt = item, choice = verb } end
     after_pick = operation
-    keys("Z")
+    keys("z")
     ready()
     after_pick = nil
     assert(#steps == 0, "No stash menu for " .. tostring(item))
