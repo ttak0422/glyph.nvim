@@ -64,9 +64,14 @@ local function main()
     end
     done(nil)
   end
+  local inputs = {}
   vim.ui.input = function(opts, done)
-    assert(opts.prompt == "New branch name: ")
-    done(supplied_name)
+    if opts.prompt == "New branch name: " then
+      done(supplied_name)
+    else
+      assert(opts.prompt:find("Remote ", 1, true) == 1)
+      done(table.remove(inputs, 1))
+    end
   end
   local notify = vim.notify
   vim.notify = function(msg, level, opts)
@@ -107,7 +112,7 @@ local function main()
   assert(git("rev-parse", "upstream/main") == ahead and git("rev-parse", "HEAD") == base_commit)
   keys("F")
   assert(vim.bo.filetype == "glyph-help"
-    and table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("Pull from upstream", 1, true))
+    and table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("From upstream", 1, true))
   keys("u")
   ready()
   assert(git("rev-parse", "HEAD") == ahead and vim.uv.fs_stat(root .. "/upstream.txt"))
@@ -152,19 +157,38 @@ local function main()
   git("tag", "-a", "do-not-push", "-m", "P0 single-branch test")
 
   local function origin_refs() return git_at(origin, "for-each-ref", "--format=%(refname)") end
-  run("P", "Push current branch to", nil)
+  vim.ui.select = function() error("Transfers must not open a picker") end
+  keys("P")
+  assert(vim.bo.filetype == "glyph-help"
+    and table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("To push remote", 1, true))
+  keys("<Esc>")
   assert(origin_refs() == "refs/heads/unrelated")
+  git("config", "branch.topic.pushRemote", "origin")
   git("config", "remote.origin.mirror", "true")
-  run("P", "Push current branch to", "Publish: origin/topic (unavailable)")
+  keys("Pp")
+  ready()
   assert(origin_refs() == "refs/heads/unrelated" and seen_msg("non-mirror remote"))
   git("config", "--unset", "remote.origin.mirror")
-  run("P", "Push current branch to", "Publish: origin/topic")
-  assert(vim.tbl_contains(seen, "Upstream: upstream/main"))
+  keys("P")
+  keys("p")
+  ready()
   assert(git_at(origin, "rev-parse", "refs/heads/topic") == tip)
   assert(git_at(origin, "rev-parse", "refs/heads/unrelated") == base_commit)
   assert(origin_refs() == "refs/heads/topic\nrefs/heads/unrelated")
   assert(git_at(upstream, "rev-parse", "refs/heads/main") == ahead)
   assert(git("config", "branch.topic.remote") == "upstream" and git("config", "branch.topic.merge") == "refs/heads/main")
+
+  keys("Fp")
+  ready()
+  assert(git("rev-parse", "HEAD") == tip and seen_msg("Pulled origin/topic"))
+  inputs = { "origin", "explicit-topic" }
+  keys("Pe")
+  ready()
+  assert(git_at(origin, "rev-parse", "refs/heads/explicit-topic") == tip)
+  inputs = { "origin", "explicit-topic" }
+  keys("Fe")
+  ready()
+  assert(seen_msg("Pulled origin/explicit-topic"))
 
   -- A competing upstream commit diverges. A pull may fetch but never merge or rebase.
   write(source, "diverged.txt", { "competing upstream" })
@@ -176,7 +200,8 @@ local function main()
   ready()
   assert(git("rev-parse", "HEAD") == tip and git("rev-parse", "upstream/main") == diverged)
   assert(seen_msg("Not possible to fast-forward") and not vim.uv.fs_stat(root .. "/diverged.txt"))
-  run("P", "Push current branch to", "Upstream: upstream/main")
+  keys("Pu")
+  ready()
   assert(git_at(upstream, "rev-parse", "refs/heads/main") == diverged)
   assert(seen_msg("non-fast-forward") or seen_msg("rejected"))
   keys("q")
