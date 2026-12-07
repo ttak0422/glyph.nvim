@@ -2,7 +2,7 @@ local backend = require("glyph.backend")
 local git = require("glyph.git")
 local M = {}
 
--- Compact age units match Gitu 0.44 (30-day months and 365-day years).
+-- Compact relative ages approximate months as 30 days and years as 365 days.
 local minute, hour, day = 60, 3600, 86400
 local age_units = { { 365 * day, "y" }, { 30 * day, "M" }, { 7 * day, "w" },
   { day, "d" }, { hour, "h" }, { minute, "m" } }
