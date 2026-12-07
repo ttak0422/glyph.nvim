@@ -72,14 +72,34 @@ function M.status(root, recent)
   return result
 end
 
-local function paths(args, section, entry)
-  args[#args + 1] = "--"
+local function entry_paths(args, section, entry)
   args[#args + 1] = entry.path
   -- Porcelain gives both sides the same record. Only the side carrying the
   -- rename may touch the source path; an edit to the destination must not.
   local side = section == "staged" and entry.x or entry.y
   if side == "R" and entry.old then args[#args + 1] = entry.old end
   return args
+end
+
+local function paths(args, section, entry)
+  args[#args + 1] = "--"
+  return entry_paths(args, section, entry)
+end
+
+function M.change_section(root, section, entries)
+  local pathspecs, seen = {}, {}
+  for _, entry in ipairs(entries) do
+    for _, path in ipairs(entry_paths({}, section, entry)) do
+      if not seen[path] then
+        seen[path] = true
+        pathspecs[#pathspecs + 1] = ":(top,literal)" .. path
+      end
+    end
+  end
+  if #pathspecs == 0 then return end
+  local args = section == "staged" and { "reset", "-q" } or { "add", "-A" }
+  vim.list_extend(args, { "--pathspec-from-file=-", "--pathspec-file-nul" })
+  M.output(root, args, table.concat(pathspecs, "\0") .. "\0")
 end
 
 function M.change_file(root, section, entry)

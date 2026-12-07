@@ -216,7 +216,7 @@ local function render(s, restore, anchor)
       local live = {}
       if #data[kind] > 0 then
         add(lines, rows, "")
-        add(lines, rows, ("%s (%d)"):format(label, #data[kind]))
+        add(lines, rows, ("%s (%d)"):format(label, #data[kind]), { section = kind, entries = data[kind] })
         rowmark(marks, #lines, hl)
         for _, entry in ipairs(data[kind]) do
           live[entry.path] = true
@@ -446,20 +446,42 @@ local function stage_selection(s, first, last, reverse)
   end
 end
 
+local function section_anchor(section)
+  return function(rows, count)
+    local fallback = section == "staged" and "worktree" or (section == "untracked" and "worktree" or "untracked")
+    local headings = {}
+    for i = 1, count do
+      local row = rows[i]
+      if row and row.entries then headings[row.section] = i end
+    end
+    return headings[section] or headings[fallback]
+      or headings[section == "staged" and "untracked" or "staged"] or 3
+  end
+end
+
 local function stage(s, reverse)
   local item = selected(s)
   if not item then return end
   local entry, section = item.entry, item.section
-  if not entry or section == "conflicts" or reverse ~= (section == "staged") then return end
+  if section == "conflicts" or reverse ~= (section == "staged") then return end
+  local batch = s.page == "status" and item.entries
+  if not batch and not entry then return end
   local origin = api.nvim_win_get_cursor(s.win)[1]
-  local advance = stage_anchor(s, item)
+  local advance = batch and section_anchor(section) or stage_anchor(s, item)
   local function redraw()
     local position = view(s)
     if not position then return end
     local anchor = position.lnum == origin and advance or s.rows[position.lnum]
     render(s, position, anchor)
   end
-  if item.hunk then
+  if batch then
+    if not vim.deep_equal(git.status(s.root)[section], batch) then
+      error("The selected section changed; refresh before staging or unstaging", 0)
+    end
+    if not in_view(s) then return end
+    git.change_section(s.root, section, batch)
+    redraw()
+  elseif item.hunk then
     local patch, zero_context, apply_reverse = hunks.whole(item, reverse)
     if apply_hunk(s, item, apply_reverse, patch, zero_context) then redraw() end
   elseif s.page == "status" and not item.inline then

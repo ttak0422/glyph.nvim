@@ -15,12 +15,14 @@ export XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache" XDG_RUNTIME_D
 export GLYPH_FIXTURE="$base/smoke" GLYPH_PARTIAL_FIXTURE="$base/partial"
 export GLYPH_LOG_FIXTURE="$base/log" GLYPH_SYNC_FIXTURE="$base/sync"
 export GLYPH_STASH_FIXTURE="$base/stash" GLYPH_STATUS_FIXTURE="$base/status"
+export GLYPH_SECTION_FIXTURE="$base/section"
 export GLYPH_COMMIT_FIXTURE="$base/commit" GLYPH_GIT_FIXTURE="$base/git"
 mkdir -p "$XDG_RUNTIME_DIR" "$GLYPH_FIXTURE" "$GLYPH_PARTIAL_FIXTURE" "$GLYPH_LOG_FIXTURE"   "$GLYPH_SYNC_FIXTURE" "$GLYPH_STASH_FIXTURE" "$GLYPH_STATUS_FIXTURE"   "$GLYPH_COMMIT_FIXTURE" "$GLYPH_GIT_FIXTURE"
+mkdir -p "$GLYPH_SECTION_FIXTURE"
 chmod 700 "$XDG_RUNTIME_DIR"
 unset GLYPH_PACKAGED
 cd "$base"
-for suite in smoke partial log_navigation sync stash status_lifecycle git_regression commit_regression; do
+for suite in smoke partial log_navigation sync stash status_lifecycle git_regression commit_regression sections; do
   GLYPH_TEST_SUITE="$suite" "${NVIM:-nvim}" --headless -u NONE -i NONE -n \
     --cmd 'lua vim.opt.runtimepath:prepend(vim.env.GLYPH_TEST_ROOT); if vim.env.GLYPH_GODA_RTP then vim.opt.runtimepath:append(vim.env.GLYPH_GODA_RTP) end; vim.g.glyph_binary = vim.env.GLYPH_BINARY' \
     -c 'lua dofile(vim.env.GLYPH_TEST_ROOT .. "/tests/" .. vim.env.GLYPH_TEST_SUITE .. ".lua")'

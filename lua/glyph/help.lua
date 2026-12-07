@@ -13,7 +13,7 @@ local function entries(session)
   if session.page == "status" then
     add("toggle_diff", "Toggle inline diff")
     add("open", "Open file / commit")
-    stage(" file / hunk")
+    stage(" section / file / hunk")
     add("stage", "Stage selected rows", "V + ")
     add("unstage", "Unstage selected rows", "V + ")
     add("diff", "Open dedicated diff")
