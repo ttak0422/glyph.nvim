@@ -55,7 +55,7 @@ local function main()
   write("late", "not in displayed section")
   at("Untracked (2)", "s")
   assert(git("diff", "--cached", "--name-only") == "")
-  keys("R")
+  keys("g")
   at("Untracked (3)", "s")
   assert(git("diff", "--cached", "--name-only") == "-new\nfile[1]\nlate")
 end

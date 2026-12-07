@@ -20,9 +20,12 @@ local function main()
     wait_for(function() return vim.bo.filetype == "glyph" and not vim.w.glyph_opening end, "Status did not open")
     return api.nvim_get_current_win()
   end
-  require("glyph").setup({ mappings = { edit_commit = "<F5>" } })
+  require("glyph").setup()
+  local function press(keys)
+    api.nvim_feedkeys(vim.keycode(keys), "tx", false)
+  end
   local function start_commit()
-    api.nvim_feedkeys(vim.keycode("<F5>"), "tx", false)
+    press("cc")
   end
   local function open_editor()
     start_commit()
@@ -51,7 +54,46 @@ local function main()
   cli("add", "--", "file.txt")
 
   vim.cmd.cd(vim.fn.fnameescape(root))
+  vim.keymap.set("n", "cc", "<Nop>") -- An unrelated global chord must not shadow Glyph.
   local first_win = open_status()
+  assert(vim.fn.maparg("c", "n", false, true).nowait == 1)
+  local function panel()
+    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+      local buf = api.nvim_win_get_buf(win)
+      if vim.bo[buf].filetype == "glyph-help" then
+        return win, table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+      end
+    end
+    error("Missing Glyph help panel")
+  end
+  local help_win, hints = panel()
+  for _, key in ipairs({ "c", "l", "F" }) do
+    assert(vim.fn.maparg(key, "n", false, true).nowait == 1, "Menu waits for " .. key)
+  end
+  assert(hints:find("Commit menu", 1, true))
+  assert(not hints:find("Commit staged changes", 1, true) and not hints:find("Amend commit", 1, true))
+  local original = cli("rev-parse", "HEAD")
+  local select = vim.ui.select
+  vim.ui.select = function() error("Commit keys must not open a picker") end
+  press("c")
+  assert(api.nvim_get_current_win() == help_win, "c did not reuse the help panel")
+  local _, menu = panel()
+  assert(menu:match("%f[%a]c%s+Commit staged changes"))
+  assert(menu:match("%f[%a]a%s+Amend last commit"))
+  press("c")
+  wait_for(function() return vim.bo.filetype == "gitcommit" end, "Menu c did not open editor")
+  assert(api.nvim_get_current_win() == first_win)
+  cancel_editor()
+  press("c")
+  press("a")
+  wait_for(function() return vim.bo.filetype == "gitcommit" end, "Menu a did not open amend editor")
+  assert(api.nvim_buf_get_lines(0, 0, 1, false)[1] == "Initial")
+  cancel_editor()
+  open_editor()
+  cancel_editor()
+  assert(cli("rev-parse", "HEAD") == original)
+  assert(cli("diff", "--cached", "--name-only") == "file.txt")
+  vim.ui.select = select
   vim.cmd.vnew()
   local second_win = open_status()
   assert(first_win ~= second_win)

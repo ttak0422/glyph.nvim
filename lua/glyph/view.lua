@@ -313,6 +313,7 @@ local function render(s, restore, anchor)
     end
     api.nvim_win_call(s.win, function() vim.fn.winrestview(restore) end)
   end
+  if sessions[s.buf] then help.sync(s) end
 end
 
 local function enter(s, page, detail)
@@ -335,6 +336,17 @@ end
 
 local function selected(s)
   return s.rows[api.nvim_win_get_cursor(s.win)[1]]
+end
+
+local function show_log(s, scope)
+  if s.page == "status" then
+    enter(s, "log", scope)
+  elseif s.page == "log" then
+    local previous = s.detail
+    s.detail = scope
+    local ok, err = pcall(render, s, { lnum = 1, topline = 1 })
+    if not ok then s.detail = previous; error(err, 0) end
+  end
 end
 
 local function log_scope(s)
@@ -376,14 +388,7 @@ local function log_scope(s)
     end) then error("Use a file path relative to this repository", 0) end
     scope = { path = path, label = "file · " .. path }
   end
-  if s.page == "status" then
-    enter(s, "log", scope)
-  else
-    local previous = s.detail
-    s.detail = scope
-    local ok, err = pcall(render, s, { lnum = 1, topline = 1 })
-    if not ok then s.detail = previous; error(err, 0) end
-  end
+  show_log(s, scope)
 end
 
 local function open_file(s, item)
@@ -544,6 +549,7 @@ local function toggle(s)
 end
 
 local function close(s)
+  help.hide(s)
   local old = s.previous
   if not old or not api.nvim_buf_is_valid(old) then old = api.nvim_create_buf(true, false) end
   api.nvim_win_set_buf(s.win, old)
@@ -594,7 +600,10 @@ local function open(win, original)
   if not api.nvim_buf_is_valid(buf) then return end
   sessions[buf] = s
   reflow_history(s)
-  api.nvim_create_autocmd("BufWipeout", { buffer = buf, callback = function() sessions[buf] = nil end })
+  api.nvim_create_autocmd("BufWipeout", { buffer = buf, callback = function()
+    sessions[buf] = nil
+    vim.schedule(function() help.hide(s) end)
+  end })
   local function edit_commit(amend)
     if s.page ~= "status" or not in_view(s) then return end
     commit.open(s, function()
@@ -617,7 +626,12 @@ local function open(win, original)
     if not ok then error(result, 0) end
     vim.notify(success, vim.log.levels.INFO, { title = "glyph" })
   end
-  local actions = {
+  local actions
+  local function menu(name)
+    if s.page ~= "status" and not (name == "log_menu" and s.page == "log") then return end
+    help.menu(s, name, function(key) action(s, actions[key]) end)
+  end
+  actions = {
     help = function() help.open(s) end,
     open = function()
       local item = selected(s)
@@ -634,7 +648,8 @@ local function open(win, original)
       if s.page == "status" and item and item.entry then enter(s, "detail", item) end
     end,
     toggle_diff = function() toggle(s) end,
-    log = function() if s.page == "status" then enter(s, "log") end end,
+    log = function() show_log(s, {}) end,
+    log_menu = function() menu("log_menu") end,
     log_scope = function() log_scope(s) end,
     stash = function()
       if s.page ~= "status" or not in_view(s) then return end
@@ -654,14 +669,11 @@ local function open(win, original)
     unstage = function() stage(s, true) end,
     edit_commit = function() edit_commit(false) end,
     amend = function() edit_commit(true) end,
-    commit = function()
-      if s.page ~= "status" then return end
-      local mode = operations.commit_mode()
-      if mode then edit_commit(mode.amend) end
-    end,
+    commit = function() menu("commit") end,
     branch = function() operate("branch") end,
     fetch = function() operate("fetch") end,
-    pull = function() operate("pull") end,
+    pull = function() menu("pull") end,
+    pull_upstream = function() operate("pull") end,
     push = function() operate("push") end,
     close = function() if s.page == "status" then close(s) else back(s) end end,
   }
@@ -670,12 +682,36 @@ local function open(win, original)
       error("Use glyph in the window that opened it", 0)
     end
   end
+  local function bind(name, callback, nowait)
+    vim.keymap.set("n", s.keys[name], function()
+      owned()
+      action(s, callback)
+    end, { buffer = buf, silent = true, nowait = nowait, desc = "Glyph: " .. name:gsub("_", " ") })
+  end
+  local function is_longer(prefix, key)
+    local code = vim.keycode(key)
+    return #code > #prefix and vim.startswith(code, prefix)
+  end
+  local shortcuts = {}
   for name, callback in pairs(actions) do
+    if s.keys[name] and not keymaps.menus[name] then
+      -- A full chord already queued by Neovim may bypass the prefix.
+      -- Claim it locally so e.g. a global cc cannot steal rapid input.
+      if keymaps.via_menu(s.keys, name) then shortcuts[vim.keycode(s.keys[name])] = true end
+      bind(name, callback, false)
+    end
+  end
+  for name in pairs(keymaps.menus) do
     if s.keys[name] then
-      vim.keymap.set("n", s.keys[name], function()
-        owned()
-        action(s, callback)
-      end, { buffer = buf, silent = true, desc = "Glyph: " .. name:gsub("_", " ") })
+      local prefix = vim.keycode(s.keys[name])
+      -- A global mapping (e.g. cc) must not delay a Glyph menu. Still honor
+      -- any longer buffer-local mapping the user deliberately installed.
+      local longer = vim.iter(api.nvim_buf_get_keymap(buf, "n")):any(function(map)
+        return not shortcuts[vim.keycode(map.lhs)] and is_longer(prefix, map.lhs)
+      end) or vim.iter(vim.tbl_keys(keymaps.menus)):any(function(other)
+        return s.keys[other] and is_longer(prefix, s.keys[other])
+      end)
+      bind(name, actions[name], not longer)
     end
   end
   for name, reverse in pairs({ stage = false, unstage = true }) do
@@ -693,6 +729,7 @@ local function open(win, original)
       end, { buffer = buf, silent = true, desc = reverse and "Unstage selected diff rows" or "Stage selected diff rows" })
     end
   end
+  help.sync(s)
 end
 
 local layout_group = api.nvim_create_augroup("GlyphHistoryLayout", { clear = true })
@@ -704,17 +741,21 @@ api.nvim_create_autocmd("WinClosed", {
       if session.win == win then
         sessions[buf] = nil
         vim.schedule(function()
+          help.hide(session)
           if api.nvim_buf_is_valid(buf) then api.nvim_buf_delete(buf, { force = true }) end
         end)
       end
     end
   end,
 })
-api.nvim_create_autocmd({ "WinResized", "VimResized", "BufWinEnter", "WinEnter" }, {
+api.nvim_create_autocmd({ "WinResized", "VimResized", "BufWinEnter", "BufWinLeave", "WinEnter", "WinClosed" }, {
   group = layout_group,
   callback = function()
     vim.schedule(function()
-      for _, session in pairs(sessions) do reflow_history(session) end
+      for _, session in pairs(sessions) do
+        help.sync(session)
+        reflow_history(session)
+      end
     end)
   end,
 })
