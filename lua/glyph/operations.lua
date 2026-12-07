@@ -127,69 +127,61 @@ function M.fetch(root, visible)
   if visible() then return { "fetch", "--", selected.remote }, "Fetched " .. selected.label end
 end
 
-function M.pull(root, visible)
-  local original = head(root)
-  local target = original.name and upstream(root, original.name)
-  if not target or not vim.tbl_contains(remotes(root), target.remote) then
-    error("Pull requires a branch with one configured remote upstream", 0)
-  end
-  target.label = label(target.remote, target.ref)
-  local signature = remote_signature(root, target.remote, false)
-  if not visible() then return end
-  if not require_current(root, original, visible) then return end
-  local current = upstream(root, original.name)
-  if not current or current.remote ~= target.remote or current.ref ~= target.ref
-      or remote_signature(root, target.remote, false) ~= signature then
-    error("Pull upstream changed; reopen the menu", 0)
-  end
-  if visible() then
-    return { "pull", "--no-rebase", "--ff-only", "--", target.remote, target.ref }, "Pulled " .. target.label
+local function configured_target(root, original, destination)
+  if destination == "upstream" then
+    return upstream(root, original.name)
+  elseif destination == "push_remote" then
+    local remote = push_remote(root, original.name)
+    if remote then return { remote = remote, ref = original.ref } end
   end
 end
 
-function M.push(root, visible)
+local function transfer(root, visible, direction, destination)
   local original = head(root)
-  if not original.name or not original.id then error("Push requires a checked-out branch with a commit", 0) end
-  local names = remotes(root)
-  if #names == 0 then error("No Git remotes configured", 0) end
-  local items, configured = {}, push_remote(root, original.name)
-  local function add(remote, ref, action)
-    local ok, signature = pcall(remote_signature, root, remote, true)
-    if ok then
-      items[#items + 1] = {
-        remote = remote, ref = ref, action = action, signature = signature,
-        label = action .. ": " .. label(remote, ref),
-      }
-    else
-      items[#items + 1] = { label = action .. ": " .. label(remote, ref) .. " (unavailable)", error = signature }
-    end
+  local pushing = direction == "push"
+  if not original.name or not original.id then
+    error((pushing and "Push" or "Pull") .. " requires a checked-out branch with a commit", 0)
   end
-  if configured then
-    add(configured, original.ref, "Publish")
+
+  local target, signature
+  if destination == "elsewhere" then
+    local remote = input("Remote name: ")
+    if not remote or remote == "" or not require_current(root, original, visible) then return end
+    signature = remote_signature(root, remote, pushing)
+    local branch = input("Remote branch name (blank for " .. git.visible(original.name) .. "): ")
+    if branch == nil or not visible() then return end
+    local ref = branch == "" and original.ref or ("refs/heads/" .. branch)
+    git.output(root, { "check-ref-format", ref })
+    target = { remote = remote, ref = ref }
   else
-    for _, name in ipairs(names) do add(name, original.ref, "Publish") end
-  end
-  local tracked = upstream(root, original.name)
-  if tracked and vim.tbl_contains(names, tracked.remote) then add(tracked.remote, tracked.ref, "Upstream") end
-  if not visible() then return end
-  local target = choose("Push current branch to", items)
-  if not target or not require_current(root, original, visible) then return end
-  if target.error then error(target.error, 0) end
-  if remote_signature(root, target.remote, true) ~= target.signature then
-    error("Push destination changed; reopen the menu", 0)
-  end
-  if target.action == "Upstream" then
-    local current = upstream(root, original.name)
-    if not current or current.remote ~= target.remote or current.ref ~= target.ref then
-      error("Push upstream changed; reopen the menu", 0)
+    target = configured_target(root, original, destination)
+    if not target then
+      error(destination == "upstream" and "No single configured upstream branch"
+        or "No push remote configured; set branch.pushRemote or remote.pushDefault", 0)
     end
-  elseif push_remote(root, original.name) ~= configured then
-    error("Push remote changed; reopen the menu", 0)
+    signature = remote_signature(root, target.remote, pushing)
   end
-  if visible() then
+
+  if not require_current(root, original, visible) then return end
+  if (destination ~= "elsewhere" and not vim.deep_equal(configured_target(root, original, destination), target))
+    or remote_signature(root, target.remote, pushing) ~= signature then
+    error("Remote destination changed; reopen the menu", 0)
+  end
+  if not visible() then return end
+  local target_label = label(target.remote, target.ref)
+  if pushing then
     return { "push", "--no-follow-tags", "--recurse-submodules=no", "--", target.remote,
-      original.id .. ":" .. target.ref }, "Pushed to " .. label(target.remote, target.ref)
+      original.id .. ":" .. target.ref }, "Pushed to " .. target_label
   end
+  return { "pull", "--no-rebase", "--ff-only", "--", target.remote, target.ref }, "Pulled " .. target_label
+end
+
+function M.pull(root, visible, destination)
+  return transfer(root, visible, "pull", destination)
+end
+
+function M.push(root, visible, destination)
+  return transfer(root, visible, "push", destination)
 end
 
 return M

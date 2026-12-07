@@ -4,6 +4,7 @@ local defaults = {
   help = "g?", open = "<CR>", toggle_diff = "<Tab>", diff = "d",
   stage = "s", unstage = "u", commit = "c", log_menu = "l", log = "ll", log_scope = "lo",
   stash = "z", branch = "b", fetch = "f", pull = "F", pull_upstream = "Fu", push = "P",
+  pull_push_remote = "Fp", pull_elsewhere = "Fe", push_upstream = "Pu", push_push_remote = "Pp", push_elsewhere = "Pe",
   refresh = "g", close = "q", edit_commit = "cc", amend = "ca",
 }
 
@@ -12,7 +13,12 @@ local defaults = {
 M.menus = {
   commit = { title = "Commit", { "c", "edit_commit", "Commit staged changes" }, { "a", "amend", "Amend last commit" } },
   log_menu = { title = "Log", { "l", "log", "Current branch log" }, { "o", "log_scope", "Choose log scope" } },
-  pull = { title = "Pull", { "u", "pull_upstream", "Pull from upstream (fast-forward only)" } },
+  pull = { title = "Pull (fast-forward only)",
+    { "p", "pull_push_remote", "From push remote" }, { "u", "pull_upstream", "From upstream" },
+    { "e", "pull_elsewhere", "From another remote branch" } },
+  push = { title = "Push",
+    { "p", "push_push_remote", "To push remote" }, { "u", "push_upstream", "To upstream" },
+    { "e", "push_elsewhere", "To another remote branch" } },
 }
 
 -- True for a direct shortcut already represented by a menu suffix.

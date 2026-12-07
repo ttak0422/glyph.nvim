@@ -34,7 +34,7 @@ local function entries(session)
     add("branch", "Branch")
     add("fetch", "Fetch")
     menu("pull")
-    add("push", "Push")
+    menu("push")
   elseif session.page == "log" then
     add("open", "Open commit details")
     menu("log_menu")

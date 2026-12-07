@@ -610,10 +610,10 @@ local function open(win, original)
       if api.nvim_buf_is_valid(s.buf) then action(s, function() render(s, view(s)) end) end
     end, amend)
   end
-  local function operate(kind)
+  local function operate(kind, destination)
     if s.page ~= "status" or not in_view(s) then return end
     if commit.in_progress(s.root) then error("Finish or cancel the open commit draft first", 0) end
-    local args, success = operations[kind](s.root, function() return in_view(s) end)
+    local args, success = operations[kind](s.root, function() return in_view(s) end, destination)
     if not args then return end
     if commit.in_progress(s.root) then error("Finish or cancel the open commit draft first", 0) end
     local ok, result = pcall(git.output, s.root, args)
@@ -673,8 +673,13 @@ local function open(win, original)
     branch = function() operate("branch") end,
     fetch = function() operate("fetch") end,
     pull = function() menu("pull") end,
-    pull_upstream = function() operate("pull") end,
-    push = function() operate("push") end,
+    pull_upstream = function() operate("pull", "upstream") end,
+    pull_push_remote = function() operate("pull", "push_remote") end,
+    pull_elsewhere = function() operate("pull", "elsewhere") end,
+    push = function() menu("push") end,
+    push_upstream = function() operate("push", "upstream") end,
+    push_push_remote = function() operate("push", "push_remote") end,
+    push_elsewhere = function() operate("push", "elsewhere") end,
     close = function() if s.page == "status" then close(s) else back(s) end end,
   }
   local function owned()
