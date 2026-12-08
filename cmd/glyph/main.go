@@ -35,8 +35,8 @@ func (a *adapter) Close(context.Context) error {
 func (a *adapter) Handlers() map[string]sdk.Handler {
 	return map[string]sdk.Handler{
 		"read_status": a.dispatch(statusRequest), "read_log": a.dispatch(logRequest),
-		"read_graph": a.dispatch(graphRequest),
-		"exec":       a.dispatch(execRequest), "exec_remote": a.dispatchFor(remoteRequest, 120*time.Second),
+		"read_graph": a.dispatch(graphRequest), "stash_pop": a.dispatch(stashPopRequest),
+		"exec": a.dispatch(execRequest), "exec_remote": a.dispatchFor(remoteRequest, 120*time.Second),
 	}
 }
 
@@ -249,7 +249,25 @@ func gitRequest(ctx context.Context, raw []any, remote bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := runGit(ctx, root, input, args...)
+	var result gitResult
+	if args[0] == "stash" {
+		if len(args) < 2 {
+			return nil, errors.New("missing Git stash operation")
+		}
+		switch args[1] {
+		case "push":
+			err = withStashLock(ctx, root, func() error {
+				result, err = runGit(ctx, root, input, args...)
+				return err
+			})
+		case "list", "apply":
+			result, err = runGit(ctx, root, input, args...)
+		default:
+			return nil, errors.New("unsupported Git stash operation")
+		}
+	} else {
+		result, err = runGit(ctx, root, input, args...)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -10,7 +10,7 @@ end
 
 local function list(root)
   local output = git.output(root, { "stash", "list", "-z", "--format=%gd%x00%H%x00%gs" })
-  if output == "" then return {} end
+  if output == "" then return {}, output end
   local fields = vim.split(output, "\0", { plain = true })
   if fields[#fields] ~= "" or (#fields - 1) % 3 ~= 0 then
     error("Unexpected Git stash list format", 0)
@@ -26,7 +26,7 @@ local function list(root)
       label = ref .. "  " .. git.visible(message),
     }
   end
-  return entries
+  return entries, output
 end
 
 local function head(root)
@@ -60,7 +60,7 @@ end
 
 function M.open(root, visible)
   local original = head(root)
-  local entries = list(root)
+  local entries, snapshot = list(root)
   local items = {
     { label = "Save tracked changes…", save = true },
     { label = "Save including untracked files…", save = true, untracked = true },
@@ -93,27 +93,11 @@ function M.open(root, visible)
     return run(root, { "stash", "apply", "--index", "--", selected.oid }, "Applied " .. selected.ref)
   end
 
-  -- Applying by OID is safe even if another worktree changes the shared stack.
-  -- The eventual drop takes a numeric selector, so do not drop after a conflict
-  -- or if anything on the stack moved while Git was applying the stash.
-  if not vim.deep_equal(list(root), entries) then
-    error("The stash list changed; reopen the stash menu before popping", 0)
-  end
-  if not visible() then return end
-  run(root, { "stash", "apply", "--index", "--", selected.oid }, false)
-  local checked, current = pcall(list, root)
-  if not checked or not vim.deep_equal(current, entries) or not visible() then
-    vim.notify("Applied the stash, but did not remove it: the stash list or view changed",
-      vim.log.levels.WARN, { title = "glyph" })
-    return true
-  end
-  -- Git has no compare-and-delete for a reflog entry; an external writer can
-  -- still race the final check and drop. Never do this deletion before apply.
-  local dropped, err = pcall(run, root, { "stash", "drop", "--", selected.ref }, "Popped " .. selected.ref)
-  if not dropped then
-    vim.notify("Applied the stash, but could not confirm removal: " .. tostring(err),
-      vim.log.levels.WARN, { title = "glyph" })
-  end
+  -- Keep revalidation, apply, and removal in one backend operation. All
+  -- linked worktrees share the same stash stack, even in different editors.
+  local result = backend.await("stash_pop", root, selected.ref, selected.oid, vim.base64.encode(snapshot))
+  vim.notify(result ~= "" and result or ("Popped " .. selected.ref),
+    result ~= "" and vim.log.levels.WARN or vim.log.levels.INFO, { title = "glyph" })
   return true
 end
 

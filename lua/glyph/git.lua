@@ -86,6 +86,13 @@ local function paths(args, section, entry)
   return entry_paths(args, section, entry)
 end
 
+local function change_args(section)
+  if section == "staged" then return { "reset", "-q" } end
+  -- A literal pathspec for a deleted file still recurses if that path is now
+  -- a directory. Unstaged rows can update tracked paths but must not add children.
+  return { "add", section == "worktree" and "-u" or "-A" }
+end
+
 function M.change_section(root, section, entries)
   local pathspecs, seen = {}, {}
   for _, entry in ipairs(entries) do
@@ -97,19 +104,14 @@ function M.change_section(root, section, entries)
     end
   end
   if #pathspecs == 0 then return end
-  local args = section == "staged" and { "reset", "-q" } or { "add", "-A" }
+  local args = change_args(section)
   vim.list_extend(args, { "--pathspec-from-file=-", "--pathspec-file-nul" })
   M.output(root, args, table.concat(pathspecs, "\0") .. "\0")
 end
 
 function M.change_file(root, section, entry)
-  if section ~= "staged" then
-    M.output(root, paths({ "add", "-A" }, section, entry))
-  else
-    -- Without an explicit revision, a path-only reset handles the empty
-    -- index baseline on an unborn branch and never updates the worktree.
-    M.output(root, paths({ "reset", "-q" }, section, entry))
-  end
+  -- A path-only reset handles the empty index baseline on an unborn branch.
+  M.output(root, paths(change_args(section), section, entry))
 end
 
 local diff_flags = {

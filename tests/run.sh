@@ -10,6 +10,10 @@ base=$(CDPATH='' cd -- "$base" && pwd -P)
 
 export GLYPH_TEST_ROOT="$repo"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+# The fixtures run direct Git commands; -C does not override inherited scope.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_PREFIX GIT_NAMESPACE
+unset GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_QUARANTINE_PATH GIT_SHALLOW_FILE
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export XDG_STATE_HOME="$base/state" XDG_DATA_HOME="$base/data"
 export XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache" XDG_RUNTIME_DIR="$base/runtime"
 export GLYPH_FIXTURE="$base/smoke" GLYPH_PARTIAL_FIXTURE="$base/partial"

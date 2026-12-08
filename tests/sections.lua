@@ -58,6 +58,26 @@ local function main()
   keys("g")
   at("Untracked (3)", "s")
   assert(git("diff", "--cached", "--name-only") == "-new\nfile[1]\nlate")
+  -- Replacing a tracked file with a directory creates an unstaged deletion
+  -- and a separate untracked child. Neither staging entry point may mix them.
+  git("reset", "-q", "HEAD")
+  assert(vim.fn.mkdir(root .. "/removed") == 1)
+  write("removed/new", "keep out of the index")
+  keys("g")
+  local row
+  for i, line in ipairs(api.nvim_buf_get_lines(0, 0, -1, false)) do
+    if line:match("deleted%s+removed$") then row = i break end
+  end
+  api.nvim_win_set_cursor(0, { assert(row, vim.fn.execute("messages")), 0 })
+  keys("s")
+  assert(git("diff", "--cached", "--name-status", "--no-renames") == "D\tremoved")
+  assert(git("ls-files", "--others", "--exclude-standard", "--", "removed") == "removed/new")
+  git("reset", "-q", "HEAD")
+  keys("g")
+  at("Unstaged (2)", "s")
+  assert(git("diff", "--cached", "--name-status", "--no-renames") == "M\tfile1\nD\tremoved")
+  assert(git("ls-files", "--others", "--exclude-standard", "--", "removed") == "removed/new")
+
 end
 
 local ok, err = xpcall(main, debug.traceback)
