@@ -1,4 +1,38 @@
+local function graph_symbols()
+  local graph = require("glyph.graph")
+  local char = vim.fn.nr2char
+  local function row(text)
+    local cells = {}
+    for i, symbol in ipairs(vim.fn.split(text, [[\zs]])) do
+      cells[i] = { symbol, symbol == " " and 0 or i }
+    end
+    return { graph_cells = cells }
+  end
+  -- The second connector crosses an unrelated lane. Its source still
+  -- belongs to the merge two rows above, even with a gap in the graph.
+  local rows = { row("◆"), row("├─╮"), row("├─╪─╮"), row("│ │ *"),
+    row("│ ├─╯"), row("│ *"), row("├─╯"), row("*"), row("╎") }
+  local rich, width = graph.render(rows, "kitty")
+  assert(width == 5)
+  assert(rich[3][1][1] == char(0xf5da) and rich[5][3][1] == char(0xf5db))
+  assert(vim.deep_equal(rich[3][3], { "╪", "GlyphGraphLane3" }))
+  assert(rich[8][1][1] == char(0xf5fb) and rich[9][1][1] == char(0xf5d4))
+  local single = graph.render({ row("*") }, "kitty")
+  assert(vim.deep_equal(single[1][1], { char(0xf5ef), "GlyphGraphNode" }))
+  local plain = graph.render(rows, "unicode")
+  assert(plain[1][1][1] == "◆" and plain[9][1][1] == "╎")
+  local widths = vim.fn.getcellwidths()
+  vim.fn.setcellwidths({ { 0xf5da, 0xf5da, 2 } })
+  assert(vim.deep_equal(graph.render(rows, "kitty"), plain), "wide junction should fall back for all rows")
+  vim.fn.setcellwidths(widths)
+  local old_term = vim.env.TERM
+  vim.env.TERM = "xterm-kitty"
+  assert(vim.deep_equal(graph.render(rows, "auto"), plain), "headless UI should keep Unicode")
+  vim.env.TERM = old_term
+end
+
 local function main()
+  graph_symbols()
   local api = vim.api
   local root = assert(vim.env.GLYPH_LOG_FIXTURE)
   local function git(...)
@@ -172,6 +206,47 @@ local function main()
   assert(not find(git("rev-parse", "--short", side)))
   keys("q")
   assert(find("Recent commits"))
+  keys("q")
+
+  local glyph = require("glyph")
+  assert(not pcall(glyph.setup, { graph = "kitty" }))
+  assert(not pcall(glyph.setup, { graph = { mode = "unknown" } }))
+  glyph.setup({ graph = { mode = "kitty" } })
+  glyph.open()
+  assert(vim.wait(6000, function() return not vim.w.glyph_opening end, 15))
+  keys("ll")
+  local char = vim.fn.nr2char
+  local tip = assert(find("Merge branches"))
+  assert(vim.startswith(lines()[tip], char(0xf5f6) .. "    " .. git("rev-parse", "--short", "HEAD")))
+  assert_right(tip, "5h")
+  assert(lines()[tip + 1] == char(0xf5da) .. char(0xf5d0) .. char(0xf5d7))
+  assert(find(char(0xf5fb)) and find(char(0xf5f9)))
+  local rich_marks = api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })
+  local hashes, merges = 0, 0
+  for _, mark in ipairs(rich_marks) do
+    local group = mark[4].hl_group
+    if group == "GlyphCommitHash" then
+      hashes = hashes + 1
+      assert(hash_cols[vim.fn.strdisplaywidth(lines()[mark[2] + 1]:sub(1, mark[3]))])
+    elseif group == "GlyphGraphMerge" then
+      merges = merges + 1
+      assert(mark[2] + 1 == tip and mark[3] == 0 and mark[4].end_col == #char(0xf5f6))
+    end
+  end
+  assert(hashes == 4 and merges == 1)
+  jump("Merge branches")
+  keys("<CR>")
+  assert(find("Commit · " .. git("rev-parse", "HEAD")))
+  glyph.setup({ graph = { mode = "unicode" } })
+  keys("q")
+  assert(find(char(0xf5f6)) == tip)
+  keys("q")
+  assert(find("Recent commits") and not find(char(0xf5f6)))
+  keys("q")
+  glyph.open()
+  assert(vim.wait(6000, function() return not vim.w.glyph_opening end, 15))
+  keys("ll")
+  assert(find("◆") and find("├─╮") and not find(char(0xf5f6)))
 end
 
 local ok, err = xpcall(main, debug.traceback)

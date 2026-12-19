@@ -1,5 +1,6 @@
 local backend = require("glyph.backend")
 local git = require("glyph.git")
+local graph = require("glyph.graph")
 local M = {}
 
 -- Compact relative ages approximate months as 30 days and years as 365 days.
@@ -17,7 +18,7 @@ function M.age(raw_timestamp, now)
   return "0m"
 end
 
-local function format_row(row, indent, now, graph, graph_width)
+local function format_row(row, indent, now, cells, graph_width)
   local text, marks = indent or "", {}
   local function append(value, group)
     if group and value ~= "" then
@@ -31,12 +32,7 @@ local function format_row(row, indent, now, graph, graph_width)
     text = text .. value
   end
   if row.note then append(row.note, "GlyphHint") end
-  for _, cell in ipairs(graph or {}) do
-    local glyph, color = cell[1], cell[2]
-    local group = glyph == "*" and "GlyphGraphNode" or glyph == "◆" and "GlyphGraphMerge"
-      or color > 0 and ("GlyphGraphLane" .. color) or nil
-    append(glyph, group)
-  end
+  for _, cell in ipairs(cells or {}) do append(cell[1], cell[2]) end
   if row.id then
     if graph_width then
       append(string.rep(" ", math.max(2, graph_width - vim.fn.strdisplaywidth(text) + 2)))
@@ -107,17 +103,12 @@ function M.recent(row, now)
   return format_row(row, "  ", now)
 end
 
-function M.rows(root, options)
+function M.rows(root, options, mode)
   options = options or {}
   local rows = backend.await("read_graph", root, options.ref or "HEAD",
     vim.base64.encode(options.path or ""), options.limit or 100)
-  local now, width, graphs, result = os.time(), 0, {}, {}
-  for i, row in ipairs(rows) do
-    local cells = row.graph_cells or {}
-    graphs[i] = cells
-    local text = table.concat(vim.tbl_map(function(cell) return cell[1] end, cells))
-    width = math.max(width, display(text))
-  end
+  local graphs, width = graph.render(rows, mode)
+  local now, result = os.time(), {}
   for i, row in ipairs(rows) do result[i] = format_row(row, nil, now, graphs[i], width) end
   return result
 end

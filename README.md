@@ -22,6 +22,30 @@ end, { desc = "Open Glyph" })
 The current view's keymap stays visible in the bottom panel. `g?` focuses
 it and `Esc` returns to the main view.
 
+### Commit graph
+
+Open the log with `ll` or choose a branch or file with `lo`. Set `graph.mode`
+to choose how new Glyph views draw the graph.
+
+```lua
+require("glyph").setup({
+  graph = { mode = "auto" },
+})
+```
+
+- `"auto"` (default) selects Kitty symbols for a single terminal UI with
+  `TERM=xterm-kitty` or `TERM=xterm-ghostty`. Other environments use Unicode.
+- `"kitty"` selects [Kitty branch symbols](https://github.com/kovidgoyal/kitty/pull/7681)
+  regardless of `TERM`. Use this behind a multiplexer or with a compatible font.
+  Kitty 0.36+ and Ghostty draw the symbols themselves. Hollow circles mark
+  commits, filled circles mark merges, and fading lines indicate more history.
+- `"unicode"` keeps the original `*`, `◆` and box-drawing characters. Choose
+  this if the terminal shows missing or unrelated symbols.
+
+Glyph checks that each graph cell fits one column and falls back to Unicode
+if the Kitty symbols would shift the lanes. Both renderers use `GlyphGraphNode`,
+`GlyphGraphMerge`, and `GlyphGraphLane1` through `GlyphGraphLane6`.
+
 ### Custom mappings
 
 `setup()` is optional. Override only the keys you want to change:

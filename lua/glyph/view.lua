@@ -9,6 +9,7 @@ local help = require("glyph.help")
 local keymaps = require("glyph.keymaps")
 local statusview = require("glyph.statusview")
 local logview = require("glyph.logview")
+local graph = require("glyph.graph")
 local stash = require("glyph.stash")
 local highlights = require("glyph.highlights")
 local M, sessions, opening = {}, {}, {}
@@ -254,7 +255,7 @@ local function render(s, restore, anchor)
     add(lines, rows, "Log · " .. git.visible(scope.label or "current HEAD"))
     rowmark(marks, #lines, "GlyphHeading")
     add(lines, rows, "")
-    for _, item in ipairs(logview.rows(s.root, scope)) do
+    for _, item in ipairs(logview.rows(s.root, scope, s.graph_mode)) do
       history_row(lines, rows, history_rows, item)
     end
     if next(rows) == nil then
@@ -560,7 +561,8 @@ end
 function M.setup(opts)
   highlights.apply()
   vim.validate("opts", opts, "table", true)
-  M.keys = keymaps.resolve(opts or {})
+  opts = opts or {}
+  M.keys, M.graph_mode = keymaps.resolve(opts), graph.resolve_mode(opts.graph)
 end
 
 local function open(win, original)
@@ -581,6 +583,7 @@ local function open(win, original)
     root = root, win = win, previous = original, previous_view = previous_view,
     buf = api.nvim_create_buf(false, true), page = "status", stack = {},
     keys = M.keys or keymaps.resolve({}),
+    graph_mode = M.graph_mode or "auto",
     ns = api.nvim_create_namespace("glyph"),
     expanded = { conflicts = {}, untracked = {}, worktree = {}, staged = {} },
   }
